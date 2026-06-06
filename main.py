@@ -1,0 +1,216 @@
+import argparse
+import ipaddress
+import json
+import logging
+import os
+import sys
+from typing import Literal
+
+import dns.exception
+import dns.name
+import docker
+from cloudflare import Cloudflare
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(message)s",
+)
+logger = logging.getLogger("dnsauto")
+
+
+def get_record(client: Cloudflare, zone_id: str, name: str, record_type: str) -> None:
+    pass
+
+
+def create_record(
+    client: Cloudflare,
+    zone_id: str,
+    name: str,
+    content: str,
+    type: Literal["A", "AAAA", "CNAME"],
+    ttl: int,
+    comment: str,
+) -> None:
+    res = client.dns.records.create(
+        zone_id=zone_id,
+        ttl=ttl,
+        name=name,
+        content=content,
+        type=type,
+        comment=comment,
+    )
+
+
+def delete_record(client: Cloudflare, zone_id: str, record_id: str) -> None:
+    res = client.dns.records.delete(
+        zone_id=zone_id,
+        dns_record_id=record_id,
+    )
+
+
+def update_record(
+    client: Cloudflare,
+    zone_id: str,
+    record_id: str,
+    name: str,
+    content: str,
+    type: Literal["A", "CNAME"],
+    ttl: int,
+) -> None:
+    res = client.dns.records.edit(
+        zone_id=zone_id,
+        dns_record_id=record_id,
+        ttl=ttl,
+        name=name,
+        content=content,
+        type=type,
+    )
+
+
+def is_valid_record(record: str, allowed_suffix: str) -> bool:
+    try:
+        name = dns.name.from_text(record)
+    except dns.exception.DNSException:
+        return False
+    return str(name).endswith(f".{allowed_suffix.rstrip('.')}")
+
+
+def is_valid_ipaddress(ip: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address:
+    try:
+        return ipaddress.ip_address(ip)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"invalid IP address: {ip}")
+
+
+def args_parse() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="dnsauto - automatic DNS records for containers."
+    )
+    parser.add_argument(
+        "--record-type",
+        default=os.environ.get("RECORD_TYPE", "A"),
+        choices=["A", "CNAME"],
+        help="Record type to create (env: RECORD_TYPE)",
+    )
+    parser.add_argument(
+        "--ip",
+        type=is_valid_ipaddress,
+        default=os.environ.get("RECORD_TYPE_A_IP"),
+        help="Target IP address for A record (env: RECORD_TYPE_A_IP)",
+    )
+    parser.add_argument(
+        "--target",
+        default=os.environ.get("RECORD_TYPE_CNAME_TARGET"),
+        help="Target DNS for CNAME record (env: RECORD_TYPE_A_IP)",
+    )
+    parser.add_argument(
+        "--allowed-suffix",
+        type=str,
+        default=(os.environ.get("ALLOWED_SUFFIX")),
+        help="Allowed suffix for the records (env: ALLOWED_SUFFIX)",
+    )
+    args = parser.parse_args()
+
+    if args.record_type == "A" and not args.ip:
+        logger.error(
+            "IP address is required when record type is A (set RECORD_TYPE_A_IP or pass --ip)"
+        )
+        sys.exit(1)
+    if args.record_type == "CNAME" and not args.target:
+        logger.error(
+            "Target DNS is required when record type is CNAME (set RECORD_TYPE_CNAME_TARGET or pass --target)"
+        )
+        sys.exit(1)
+
+    return args
+
+
+def main() -> None:
+    args = args_parse()
+
+    record_type = args.record_type
+    if record_type == "A":
+        record_content = args.ip
+        logger.info("using IP %s", args.ip)
+    else:
+        record_content = args.target
+        logger.info("using domain %s", args.target)
+
+    token = os.environ.get("CLOUDFLARE_API_TOKEN")
+    if not token:
+        logger.error("CLOUDFLARE_API_TOKEN environment variable is not set")
+        sys.exit(1)
+
+    cf = Cloudflare(api_token=os.environ.get("CLOUDFLARE_API_TOKEN"))
+
+    res = cf.zones.list()
+    zone = res.result[0]
+    logger.info("using zone %s (%s)", zone.name, zone.id)
+
+    dock = docker.from_env()
+
+    event_filters = {
+        "type": "container",
+        "event": ["start", "stop"],
+        "label": ["dnsauto.enable=true"],
+    }
+    for event in dock.events(decode=True, filters=event_filters):
+        logger.debug("received event: %s", json.dumps(event, indent=2))
+
+        action = event["status"]
+        labels = event["Actor"]["Attributes"]
+
+        if "dnsauto.cf.record" in labels:
+            record_name = labels["dnsauto.cf.record"]
+            if args.allowed_suffix and not is_valid_record(
+                record_name, args.allowed_suffix
+            ):
+                logger.warning(
+                    "skipping container %s: record %s does not match allowed suffix",
+                    labels["name"],
+                    record_name,
+                )
+                continue
+
+        if action == "start":
+            record_name = labels["dnsauto.cf.record"]
+            res = cf.dns.records.list(
+                zone_id=zone.id,
+                name={"exact": record_name},
+                type=args.record_type,
+            )
+
+            if len(res.result) == 1:
+                logger.info("record: %s already exists", record_name)
+                existing = res.result[0]
+                if existing.content != record_content:
+                    logger.info("updating existing record: %s", record_name)
+                    update_record(
+                        client=cf,
+                        zone_id=zone.id,
+                        record_id=existing.id,
+                        name=record_name,
+                        type=record_type,
+                        content=record_content,
+                        ttl=1,
+                    )
+                continue
+
+            logger.info("creating new record: %s", record_name)
+            create_record(
+                client=cf,
+                zone_id=zone.id,
+                name=record_name,
+                type=record_type,
+                content=record_content,
+                ttl=1,
+                comment="Managed by dnsauto",
+            )
+
+        if action == "stop":
+            logger.info("container stopped: %s", labels.get("name", "unknown"))
+            # get record and delete if exists
+
+
+if __name__ == "__main__":
+    main()
