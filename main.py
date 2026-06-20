@@ -44,7 +44,7 @@ def create_record(
     ttl: int,
     comment: str,
 ) -> None:
-    res = client.dns.records.create(
+    client.dns.records.create(
         zone_id=zone_id,
         ttl=ttl,
         name=name,
@@ -56,7 +56,7 @@ def create_record(
 
 
 def delete_record(client: Cloudflare, zone_id: str, record_id: str) -> None:
-    res = client.dns.records.delete(
+    client.dns.records.delete(
         zone_id=zone_id,
         dns_record_id=record_id,
     )
@@ -71,7 +71,7 @@ def update_record(
     type: Literal["A", "CNAME"],
     ttl: int,
 ) -> None:
-    res = client.dns.records.edit(
+    client.dns.records.edit(
         zone_id=zone_id,
         dns_record_id=record_id,
         ttl=ttl,
@@ -158,8 +158,7 @@ def args_parse() -> argparse.Namespace:
     )
     parser.add_argument(
         "--allowed-suffix",
-        type=str,
-        default=(os.environ.get("ALLOWED_SUFFIX")),
+        default=os.environ.get("ALLOWED_SUFFIX"),
         help="Allowed suffix for the records (env: ALLOWED_SUFFIX)",
     )
     args = parser.parse_args()
