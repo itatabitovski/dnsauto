@@ -255,8 +255,27 @@ def main() -> None:
             )
 
         if action == "stop":
+            if "dnsauto.cf.record" not in labels:
+                logger.info("container stopped: %s", labels.get("name", "unknown"))
+                continue
+
+            record_name = labels["dnsauto.cf.record"]
             logger.info("container stopped: %s", labels.get("name", "unknown"))
-            # get record and delete if exists
+            existing = get_record(
+                client=cf,
+                zone_id=zone.id,
+                name=record_name,
+                record_type=args.record_type,
+            )
+            if existing:
+                logger.info("deleting record: %s", record_name)
+                delete_record(
+                    client=cf,
+                    zone_id=zone.id,
+                    record_id=existing.id,
+                )
+            else:
+                logger.info("no record to delete for: %s", record_name)
 
 
 if __name__ == "__main__":
