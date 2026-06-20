@@ -1,4 +1,6 @@
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
+
+import argparse
 
 import pytest
 
@@ -35,7 +37,7 @@ class TestIsValidIpAddress:
         assert str(result) == "::1"
 
     def test_invalid_ip(self):
-        with pytest.raises(Exception):
+        with pytest.raises(argparse.ArgumentTypeError):
             main.is_valid_ipaddress("not-an-ip")
 
 
@@ -160,3 +162,41 @@ class TestCfWrappers:
             type="A",
             proxied=False,
         )
+
+
+class TestArgsParse:
+    def test_a_record_with_ip(self, monkeypatch, monkeypatch_argv):
+        monkeypatch_argv("--record-type", "A", "--ip", "1.2.3.4")
+        args = main.args_parse()
+        assert args.record_type == "A"
+        assert str(args.ip) == "1.2.3.4"
+
+    def test_cname_record_with_target(self, monkeypatch, monkeypatch_argv):
+        monkeypatch_argv("--record-type", "CNAME", "--target", "example.com")
+        args = main.args_parse()
+        assert args.record_type == "CNAME"
+        assert args.target == "example.com"
+
+    def test_a_record_missing_ip_exits(self, monkeypatch, monkeypatch_argv):
+        monkeypatch.setenv("RECORD_TYPE_A_IP", "")
+        monkeypatch_argv("--record-type", "A")
+        with pytest.raises(SystemExit):
+            main.args_parse()
+
+    def test_cname_missing_target_exits(self, monkeypatch, monkeypatch_argv):
+        monkeypatch.setenv("RECORD_TYPE_CNAME_TARGET", "")
+        monkeypatch_argv("--record-type", "CNAME")
+        with pytest.raises(SystemExit):
+            main.args_parse()
+
+    def test_ip_from_env_validated(self, monkeypatch, monkeypatch_argv):
+        monkeypatch.setenv("RECORD_TYPE_A_IP", "not-an-ip")
+        monkeypatch_argv("--record-type", "A")
+        with pytest.raises(SystemExit):
+            main.args_parse()
+
+    def test_allowed_suffix_from_env(self, monkeypatch, monkeypatch_argv):
+        monkeypatch.setenv("ALLOWED_SUFFIX", "example.com")
+        monkeypatch_argv("--record-type", "A", "--ip", "1.2.3.4")
+        args = main.args_parse()
+        assert args.allowed_suffix == "example.com"
