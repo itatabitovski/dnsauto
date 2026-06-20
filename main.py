@@ -11,7 +11,7 @@ from typing import Literal
 import dns.exception
 import dns.name
 import docker
-from cloudflare import Cloudflare
+from cloudflare import BadRequestError, Cloudflare
 from cloudflare.types.dns.record_response import RecordResponse
 from cloudflare.types.zones import Zone
 
@@ -306,6 +306,9 @@ def main() -> None:
                                 )
                             else:
                                 logger.info("no record to delete for: %s", record_name)
+                    except BadRequestError as e:
+                        logger.warning("cloudflare rejected operation: %s", e)
+                        continue
                     except Exception:
                         logger.exception("failed to process event")
                         continue
