@@ -23,7 +23,10 @@ logger = logging.getLogger("dnsauto")
 
 
 def get_record(
-    client: Cloudflare, zone_id: str, name: str, record_type: str
+    client: Cloudflare,
+    zone_id: str,
+    name: str,
+    record_type: Literal["A", "CNAME"],
 ) -> RecordResponse | None:
     res = client.dns.records.list(
         zone_id=zone_id,
