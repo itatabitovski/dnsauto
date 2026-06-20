@@ -90,6 +90,7 @@ def get_zone(client: Cloudflare, domain: str | None) -> Zone:
         sys.exit(1)
 
     if domain:
+        domain = domain.rstrip(".")
         matches = [
             z for z in zones if domain == z.name or domain.endswith(f".{z.name}")
         ]
