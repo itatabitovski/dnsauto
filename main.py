@@ -10,6 +10,7 @@ import dns.exception
 import dns.name
 import docker
 from cloudflare import Cloudflare
+from cloudflare.types.dns.record_response import RecordResponse
 from cloudflare.types.zones import Zone
 
 logging.basicConfig(
@@ -19,8 +20,17 @@ logging.basicConfig(
 logger = logging.getLogger("dnsauto")
 
 
-def get_record(client: Cloudflare, zone_id: str, name: str, record_type: str) -> None:
-    pass
+def get_record(
+    client: Cloudflare, zone_id: str, name: str, record_type: str
+) -> RecordResponse | None:
+    res = client.dns.records.list(
+        zone_id=zone_id,
+        name={"exact": name},
+        type=record_type,
+    )
+    if not res.result:
+        return None
+    return res.result[0]
 
 
 def create_record(
@@ -211,15 +221,15 @@ def main() -> None:
 
         if action == "start":
             record_name = labels["dnsauto.cf.record"]
-            res = cf.dns.records.list(
+            existing = get_record(
+                client=cf,
                 zone_id=zone.id,
-                name={"exact": record_name},
-                type=args.record_type,
+                name=record_name,
+                record_type=args.record_type,
             )
 
-            if len(res.result) == 1:
+            if existing:
                 logger.info("record: %s already exists", record_name)
-                existing = res.result[0]
                 if existing.content != record_content:
                     logger.info("updating existing record: %s", record_name)
                     update_record(
