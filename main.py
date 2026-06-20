@@ -182,7 +182,7 @@ def main() -> None:
 
     record_type = args.record_type
     if record_type == "A":
-        record_content = args.ip
+        record_content = str(args.ip)
         logger.info("using IP %s", args.ip)
     else:
         record_content = args.target
