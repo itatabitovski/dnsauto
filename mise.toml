@@ -3,3 +3,61 @@ python.uv_venv_auto = "create|source"
 
 [env]
 UV_PYTHON = { value = "{{ tools.python.path }}", tools = true }
+
+[tasks.install]
+description = "Install dependencies via uv sync"
+run = "uv sync"
+
+[tasks.run]
+description = "Run dnsauto"
+run = "uv run python main.py"
+
+[tasks.test]
+description = "Run the test suite"
+run = "uv run pytest"
+
+[tasks.docker]
+description = "Build the Docker image, tagged with the current version and latest"
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+VERSION="$(uv version --short)"
+docker build -t "dnsauto:${VERSION}" -t dnsauto:latest .
+echo "built dnsauto:${VERSION} (and latest)"
+'''
+
+[tasks.version]
+description = "Show current version"
+run = "uv version --short"
+
+[tasks.release]
+description = "Bump version, commit, and tag"
+usage = '''
+arg "<bump>" help="Version bump, space-separated for combined: patch, minor, major, alpha, beta, rc, stable, dev (e.g. 'minor alpha')"
+flag "--dry-run" help="Preview the bump without writing, committing, or tagging"
+'''
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+
+SPEC="${usage_bump:?}"
+DRY_RUN="${usage_dry_run:-false}"
+
+FLAGS=()
+for part in $SPEC; do
+  FLAGS+=(--bump "$part")
+done
+
+if [[ "$DRY_RUN" == "true" ]]; then
+  echo "DRY RUN"
+  uv version "${FLAGS[@]}" --dry-run --short
+  exit 0
+fi
+
+uv version "${FLAGS[@]}"
+VERSION="$(uv version --short)"
+git add pyproject.toml uv.lock
+git commit -m "chore: release v${VERSION}"
+git tag "v${VERSION}"
+echo "released v${VERSION}"
+'''
