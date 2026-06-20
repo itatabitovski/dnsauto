@@ -1,7 +1,7 @@
 [project]
 name = "dnsauto"
 version = "0.1.0"
-description = "DNS automatisation of container records maintenance."
+description = "DNS automation of container records maintenance."
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
