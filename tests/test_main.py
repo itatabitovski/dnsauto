@@ -125,7 +125,15 @@ class TestCfWrappers:
             ttl=1,
             comment="Managed by dnsauto",
         )
-        client.dns.records.create.assert_called_once()
+        client.dns.records.create.assert_called_once_with(
+            zone_id="z",
+            ttl=1,
+            name="app.example.com",
+            content="1.2.3.4",
+            type="A",
+            comment="Managed by dnsauto",
+            proxied=False,
+        )
 
     def test_delete_record_calls_api(self):
         client = MagicMock()
@@ -145,4 +153,12 @@ class TestCfWrappers:
             type="A",
             ttl=1,
         )
-        client.dns.records.edit.assert_called_once()
+        client.dns.records.edit.assert_called_once_with(
+            zone_id="z",
+            dns_record_id="rec1",
+            ttl=1,
+            name="app.example.com",
+            content="1.2.3.4",
+            type="A",
+            proxied=False,
+        )

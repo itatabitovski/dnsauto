@@ -49,6 +49,7 @@ def create_record(
         content=content,
         type=type,
         comment=comment,
+        proxied=False,
     )
 
 
@@ -75,6 +76,7 @@ def update_record(
         name=name,
         content=content,
         type=type,
+        proxied=False,
     )
 
 
