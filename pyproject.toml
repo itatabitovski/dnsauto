@@ -10,3 +10,8 @@ dependencies = [
     "docker>=7.1.0",
     "types-docker>=7.1.0.20260518",
 ]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0.3",
+]
