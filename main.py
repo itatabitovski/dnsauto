@@ -10,6 +10,7 @@ import dns.exception
 import dns.name
 import docker
 from cloudflare import Cloudflare
+from cloudflare.types.zones import Zone
 
 logging.basicConfig(
     level=logging.INFO,
@@ -65,6 +66,43 @@ def update_record(
         content=content,
         type=type,
     )
+
+
+def get_zone(client: Cloudflare, domain: str | None) -> Zone:
+    res = client.zones.list()
+    zones = res.result
+
+    if not zones:
+        logger.error("no zones available for this Cloudflare token")
+        sys.exit(1)
+
+    if domain:
+        matches = [
+            z for z in zones if domain == z.name or domain.endswith(f".{z.name}")
+        ]
+        if not matches:
+            logger.error(
+                "no zone matches domain %s (available: %s)",
+                domain,
+                ", ".join(z.name for z in zones),
+            )
+            sys.exit(1)
+        if len(matches) > 1:
+            zone = max(matches, key=lambda z: len(z.name))
+            logger.warning(
+                "multiple zones match %s, using %s", domain, zone.name
+            )
+            return zone
+        return matches[0]
+
+    if len(zones) > 1:
+        logger.error(
+            "token has access to %d zones; set ALLOWED_SUFFIX to select one: %s",
+            len(zones),
+            ", ".join(z.name for z in zones),
+        )
+        sys.exit(1)
+    return zones[0]
 
 
 def is_valid_record(record: str, allowed_suffix: str) -> bool:
@@ -143,8 +181,7 @@ def main() -> None:
 
     cf = Cloudflare(api_token=os.environ.get("CLOUDFLARE_API_TOKEN"))
 
-    res = cf.zones.list()
-    zone = res.result[0]
+    zone = get_zone(cf, args.allowed_suffix)
     logger.info("using zone %s (%s)", zone.name, zone.id)
 
     dock = docker.from_env()
