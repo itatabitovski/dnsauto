@@ -164,6 +164,9 @@ def args_parse() -> argparse.Namespace:
     )
     args = parser.parse_args()
 
+    if args.ip and isinstance(args.ip, str):
+        args.ip = is_valid_ipaddress(args.ip)
+
     if args.record_type == "A" and not args.ip:
         logger.error(
             "IP address is required when record type is A (set RECORD_TYPE_A_IP or pass --ip)"
