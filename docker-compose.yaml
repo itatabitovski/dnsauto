@@ -1,0 +1,26 @@
+---
+name: dnsauto
+
+services:
+  dnsauto:
+    build: .
+    image: dnsauto:latest
+    container_name: dnsauto
+
+    environment:
+      TZ: Europe/Berlin
+      CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN_DNSAUTO}
+      RECORD_TYPE_A_IP: ${TAILSCALE_IPV4}
+      ALLOWED_SUFFIX: vpn.ilin.dev
+
+    deploy:
+      resources:
+        limits:
+          memory: 100M
+        reservations:
+          memory: 100M
+
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+
+    restart: unless-stopped
