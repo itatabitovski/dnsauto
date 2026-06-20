@@ -120,7 +120,9 @@ def is_valid_record(record: str, allowed_suffix: str) -> bool:
         name = dns.name.from_text(record)
     except dns.exception.DNSException:
         return False
-    return str(name).endswith(f".{allowed_suffix.rstrip('.')}")
+    suffix = allowed_suffix.rstrip(".")
+    full = str(name).rstrip(".")
+    return full == suffix or full.endswith(f".{suffix}")
 
 
 def is_valid_ipaddress(ip: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address:
