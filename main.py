@@ -5,6 +5,7 @@ import logging
 import os
 import signal
 import sys
+import time
 from typing import Literal
 
 import dns.exception
@@ -212,84 +213,103 @@ def main() -> None:
     signal.signal(signal.SIGTERM, _shutdown)
 
     try:
-        for event in dock.events(decode=True, filters=event_filters):
-            logger.debug("received event: %s", json.dumps(event, indent=2))
+        while True:
+            try:
+                for event in dock.events(decode=True, filters=event_filters):
+                    logger.debug("received event: %s", json.dumps(event, indent=2))
 
-            action = event["status"]
-            labels = event["Actor"]["Attributes"]
+                    try:
+                        action = event["status"]
+                        labels = event["Actor"]["Attributes"]
 
-            if "dnsauto.cf.record" in labels:
-                record_name = labels["dnsauto.cf.record"]
-                if args.allowed_suffix and not is_valid_record(
-                    record_name, args.allowed_suffix
-                ):
-                    logger.warning(
-                        "skipping container %s: record %s does not match allowed suffix",
-                        labels["name"],
-                        record_name,
-                    )
-                    continue
+                        if "dnsauto.cf.record" in labels:
+                            record_name = labels["dnsauto.cf.record"]
+                            if args.allowed_suffix and not is_valid_record(
+                                record_name, args.allowed_suffix
+                            ):
+                                logger.warning(
+                                    "skipping container %s: record %s does not match allowed suffix",
+                                    labels["name"],
+                                    record_name,
+                                )
+                                continue
 
-            if action == "start":
-                if "dnsauto.cf.record" not in labels:
-                    logger.info("container started: %s", labels.get("name", "unknown"))
-                    continue
-                record_name = labels["dnsauto.cf.record"]
-                existing = get_record(
-                    client=cf,
-                    zone_id=zone.id,
-                    name=record_name,
-                    record_type=args.record_type,
-                )
+                        if action == "start":
+                            if "dnsauto.cf.record" not in labels:
+                                logger.info(
+                                    "container started: %s",
+                                    labels.get("name", "unknown"),
+                                )
+                                continue
+                            record_name = labels["dnsauto.cf.record"]
+                            existing = get_record(
+                                client=cf,
+                                zone_id=zone.id,
+                                name=record_name,
+                                record_type=args.record_type,
+                            )
 
-                if existing:
-                    logger.info("record: %s already exists", record_name)
-                    if existing.content != record_content:
-                        logger.info("updating existing record: %s", record_name)
-                        update_record(
-                            client=cf,
-                            zone_id=zone.id,
-                            record_id=existing.id,
-                            name=record_name,
-                            type=record_type,
-                            content=record_content,
-                            ttl=1,
-                        )
-                    continue
+                            if existing:
+                                logger.info("record: %s already exists", record_name)
+                                if existing.content != record_content:
+                                    logger.info(
+                                        "updating existing record: %s", record_name
+                                    )
+                                    update_record(
+                                        client=cf,
+                                        zone_id=zone.id,
+                                        record_id=existing.id,
+                                        name=record_name,
+                                        type=record_type,
+                                        content=record_content,
+                                        ttl=1,
+                                    )
+                                continue
 
-                logger.info("creating new record: %s", record_name)
-                create_record(
-                    client=cf,
-                    zone_id=zone.id,
-                    name=record_name,
-                    type=record_type,
-                    content=record_content,
-                    ttl=1,
-                    comment="Managed by dnsauto",
-                )
+                            logger.info("creating new record: %s", record_name)
+                            create_record(
+                                client=cf,
+                                zone_id=zone.id,
+                                name=record_name,
+                                type=record_type,
+                                content=record_content,
+                                ttl=1,
+                                comment="Managed by dnsauto",
+                            )
 
-            if action == "stop":
-                if "dnsauto.cf.record" not in labels:
-                    logger.info("container stopped: %s", labels.get("name", "unknown"))
-                    continue
+                        if action == "stop":
+                            if "dnsauto.cf.record" not in labels:
+                                logger.info(
+                                    "container stopped: %s",
+                                    labels.get("name", "unknown"),
+                                )
+                                continue
 
-                record_name = labels["dnsauto.cf.record"]
-                logger.info("container stopped: %s", labels.get("name", "unknown"))
-                existing = get_record(
-                    client=cf,
-                    zone_id=zone.id,
-                    name=record_name,
-                    record_type=args.record_type,
-                )
-                if existing:
-                    logger.info("deleting record: %s", record_name)
-                    delete_record(
-                        client=cf,
-                        zone_id=zone.id,
-                        record_id=existing.id,
-                    )
-                else:
-                    logger.info("no record to delete for: %s", record_name)
+                            record_name = labels["dnsauto.cf.record"]
+                            logger.info(
+                                "container stopped: %s", labels.get("name", "unknown")
+                            )
+                            existing = get_record(
+                                client=cf,
+                                zone_id=zone.id,
+                                name=record_name,
+                                record_type=args.record_type,
+                            )
+                            if existing:
+                                logger.info("deleting record: %s", record_name)
+                                delete_record(
+                                    client=cf,
+                                    zone_id=zone.id,
+                                    record_id=existing.id,
+                                )
+                            else:
+                                logger.info("no record to delete for: %s", record_name)
+                    except Exception:
+                        logger.exception("failed to process event")
+                        continue
+            except Exception:
+                logger.exception("event stream error, reconnecting in 5s")
+                time.sleep(5)
     except KeyboardInterrupt:
         logger.info("received interrupt signal, shutting down")
         sys.exit(0)
