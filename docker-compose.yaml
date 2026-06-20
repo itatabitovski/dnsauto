@@ -3,8 +3,9 @@ name: dnsauto
 
 services:
   dnsauto:
-    build: .
     image: dnsauto:latest
+    build: .
+    pull_policy: build
     container_name: dnsauto
 
     environment:
