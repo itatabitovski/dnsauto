@@ -38,7 +38,7 @@ def create_record(
     zone_id: str,
     name: str,
     content: str,
-    type: Literal["A", "AAAA", "CNAME"],
+    type: Literal["A", "CNAME"],
     ttl: int,
     comment: str,
 ) -> None:
