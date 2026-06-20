@@ -197,7 +197,7 @@ def main() -> None:
         logger.error("CLOUDFLARE_API_TOKEN environment variable is not set")
         sys.exit(1)
 
-    cf = Cloudflare(api_token=os.environ.get("CLOUDFLARE_API_TOKEN"))
+    cf = Cloudflare(api_token=token)
 
     zone = get_zone(cf, args.allowed_suffix)
     logger.info("using zone %s (%s)", zone.name, zone.id)
