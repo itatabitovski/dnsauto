@@ -8,7 +8,7 @@ UV_PYTHON = { value = "{{ tools.python.path }}", tools = true }
 description = "Install dependencies via uv sync"
 run = "uv sync"
 
-[tasks.run]
+[tasks.start]
 description = "Run dnsauto"
 run = "uv run python main.py"
 
