@@ -44,9 +44,7 @@ class TestGetRecord:
         client = MagicMock()
         record = MagicMock()
         client.dns.records.list.return_value.result = [record]
-        assert (
-            main.get_record(client, "zone1", "app.example.com", "A") is record
-        )
+        assert main.get_record(client, "zone1", "app.example.com", "A") is record
 
     def test_returns_none_when_empty(self):
         client = MagicMock()

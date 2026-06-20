@@ -16,6 +16,10 @@ run = "uv run python main.py"
 description = "Run the test suite"
 run = "uv run pytest"
 
+[tasks.fmt]
+description = "Format code with ruff"
+run = "ruff format ."
+
 [tasks.docker]
 description = "Build the Docker image, tagged with the current version and latest"
 run = '''

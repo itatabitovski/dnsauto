@@ -3,6 +3,7 @@ import ipaddress
 import json
 import logging
 import os
+import signal
 import sys
 from typing import Literal
 
@@ -101,9 +102,7 @@ def get_zone(client: Cloudflare, domain: str | None) -> Zone:
             sys.exit(1)
         if len(matches) > 1:
             zone = max(matches, key=lambda z: len(z.name))
-            logger.warning(
-                "multiple zones match %s, using %s", domain, zone.name
-            )
+            logger.warning("multiple zones match %s, using %s", domain, zone.name)
             return zone
         return matches[0]
 
@@ -205,81 +204,91 @@ def main() -> None:
         "event": ["start", "stop"],
         "label": ["dnsauto.enable=true"],
     }
-    for event in dock.events(decode=True, filters=event_filters):
-        logger.debug("received event: %s", json.dumps(event, indent=2))
 
-        action = event["status"]
-        labels = event["Actor"]["Attributes"]
+    def _shutdown(signum: int, frame: object) -> None:
+        raise KeyboardInterrupt
 
-        if "dnsauto.cf.record" in labels:
-            record_name = labels["dnsauto.cf.record"]
-            if args.allowed_suffix and not is_valid_record(
-                record_name, args.allowed_suffix
-            ):
-                logger.warning(
-                    "skipping container %s: record %s does not match allowed suffix",
-                    labels["name"],
-                    record_name,
+    signal.signal(signal.SIGTERM, _shutdown)
+
+    try:
+        for event in dock.events(decode=True, filters=event_filters):
+            logger.debug("received event: %s", json.dumps(event, indent=2))
+
+            action = event["status"]
+            labels = event["Actor"]["Attributes"]
+
+            if "dnsauto.cf.record" in labels:
+                record_name = labels["dnsauto.cf.record"]
+                if args.allowed_suffix and not is_valid_record(
+                    record_name, args.allowed_suffix
+                ):
+                    logger.warning(
+                        "skipping container %s: record %s does not match allowed suffix",
+                        labels["name"],
+                        record_name,
+                    )
+                    continue
+
+            if action == "start":
+                record_name = labels["dnsauto.cf.record"]
+                existing = get_record(
+                    client=cf,
+                    zone_id=zone.id,
+                    name=record_name,
+                    record_type=args.record_type,
                 )
-                continue
 
-        if action == "start":
-            record_name = labels["dnsauto.cf.record"]
-            existing = get_record(
-                client=cf,
-                zone_id=zone.id,
-                name=record_name,
-                record_type=args.record_type,
-            )
+                if existing:
+                    logger.info("record: %s already exists", record_name)
+                    if existing.content != record_content:
+                        logger.info("updating existing record: %s", record_name)
+                        update_record(
+                            client=cf,
+                            zone_id=zone.id,
+                            record_id=existing.id,
+                            name=record_name,
+                            type=record_type,
+                            content=record_content,
+                            ttl=1,
+                        )
+                    continue
 
-            if existing:
-                logger.info("record: %s already exists", record_name)
-                if existing.content != record_content:
-                    logger.info("updating existing record: %s", record_name)
-                    update_record(
+                logger.info("creating new record: %s", record_name)
+                create_record(
+                    client=cf,
+                    zone_id=zone.id,
+                    name=record_name,
+                    type=record_type,
+                    content=record_content,
+                    ttl=1,
+                    comment="Managed by dnsauto",
+                )
+
+            if action == "stop":
+                if "dnsauto.cf.record" not in labels:
+                    logger.info("container stopped: %s", labels.get("name", "unknown"))
+                    continue
+
+                record_name = labels["dnsauto.cf.record"]
+                logger.info("container stopped: %s", labels.get("name", "unknown"))
+                existing = get_record(
+                    client=cf,
+                    zone_id=zone.id,
+                    name=record_name,
+                    record_type=args.record_type,
+                )
+                if existing:
+                    logger.info("deleting record: %s", record_name)
+                    delete_record(
                         client=cf,
                         zone_id=zone.id,
                         record_id=existing.id,
-                        name=record_name,
-                        type=record_type,
-                        content=record_content,
-                        ttl=1,
                     )
-                continue
-
-            logger.info("creating new record: %s", record_name)
-            create_record(
-                client=cf,
-                zone_id=zone.id,
-                name=record_name,
-                type=record_type,
-                content=record_content,
-                ttl=1,
-                comment="Managed by dnsauto",
-            )
-
-        if action == "stop":
-            if "dnsauto.cf.record" not in labels:
-                logger.info("container stopped: %s", labels.get("name", "unknown"))
-                continue
-
-            record_name = labels["dnsauto.cf.record"]
-            logger.info("container stopped: %s", labels.get("name", "unknown"))
-            existing = get_record(
-                client=cf,
-                zone_id=zone.id,
-                name=record_name,
-                record_type=args.record_type,
-            )
-            if existing:
-                logger.info("deleting record: %s", record_name)
-                delete_record(
-                    client=cf,
-                    zone_id=zone.id,
-                    record_id=existing.id,
-                )
-            else:
-                logger.info("no record to delete for: %s", record_name)
+                else:
+                    logger.info("no record to delete for: %s", record_name)
+    except KeyboardInterrupt:
+        logger.info("received interrupt signal, shutting down")
+        sys.exit(0)
 
 
 if __name__ == "__main__":
