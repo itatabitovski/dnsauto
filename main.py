@@ -101,7 +101,7 @@ def args_parse() -> argparse.Namespace:
     parser.add_argument(
         "--target",
         default=os.environ.get("RECORD_TYPE_CNAME_TARGET"),
-        help="Target DNS for CNAME record (env: RECORD_TYPE_A_IP)",
+        help="Target DNS for CNAME record (env: RECORD_TYPE_CNAME_TARGET)",
     )
     parser.add_argument(
         "--allowed-suffix",
