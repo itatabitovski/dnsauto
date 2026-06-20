@@ -165,13 +165,13 @@ class TestCfWrappers:
 
 
 class TestArgsParse:
-    def test_a_record_with_ip(self, monkeypatch, monkeypatch_argv):
+    def test_a_record_with_ip(self, monkeypatch_argv):
         monkeypatch_argv("--record-type", "A", "--ip", "1.2.3.4")
         args = main.args_parse()
         assert args.record_type == "A"
         assert str(args.ip) == "1.2.3.4"
 
-    def test_cname_record_with_target(self, monkeypatch, monkeypatch_argv):
+    def test_cname_record_with_target(self, monkeypatch_argv):
         monkeypatch_argv("--record-type", "CNAME", "--target", "example.com")
         args = main.args_parse()
         assert args.record_type == "CNAME"
