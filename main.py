@@ -230,6 +230,9 @@ def main() -> None:
                     continue
 
             if action == "start":
+                if "dnsauto.cf.record" not in labels:
+                    logger.info("container started: %s", labels.get("name", "unknown"))
+                    continue
                 record_name = labels["dnsauto.cf.record"]
                 existing = get_record(
                     client=cf,
