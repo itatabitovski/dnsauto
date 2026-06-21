@@ -100,22 +100,18 @@ def get_zone(client: Cloudflare, domain: str | None) -> Zone:
         ]
         if not matches:
             logger.error(
-                "no zone matches domain %s (available: %s)",
-                domain,
-                ", ".join(z.name for z in zones),
+                f"no zone matches domain {domain} (available: {', '.join(z.name for z in zones)})",
             )
             sys.exit(1)
         if len(matches) > 1:
             zone = max(matches, key=lambda z: len(z.name))
-            logger.warning("multiple zones match %s, using %s", domain, zone.name)
+            logger.warning(f"multiple zones match {domain}, using {zone.name}")
             return zone
         return matches[0]
 
     if len(zones) > 1:
         logger.error(
-            "token has access to %d zones; set ALLOWED_SUFFIX to select one: %s",
-            len(zones),
-            ", ".join(z.name for z in zones),
+            f"token has access to {len(zones)} zones; set ALLOWED_SUFFIX to select one: {', '.join(z.name for z in zones)}",
         )
         sys.exit(1)
     return zones[0]
@@ -189,10 +185,10 @@ def main() -> None:
     record_type = args.record_type
     if record_type == "A":
         record_content = str(args.ip)
-        logger.info("using IP %s", args.ip)
+        logger.info(f"using IP {args.ip}")
     else:
         record_content = args.target
-        logger.info("using domain %s", args.target)
+        logger.info(f"using domain {args.target}")
 
     token = os.environ.get("CLOUDFLARE_API_TOKEN")
     if not token:
@@ -202,7 +198,7 @@ def main() -> None:
     cf = Cloudflare(api_token=token)
 
     zone = get_zone(cf, args.allowed_suffix)
-    logger.info("using zone %s (%s)", zone.name, zone.id)
+    logger.info(f"using zone {zone.name} ({zone.id})")
 
     dock = docker.from_env()
 
@@ -221,7 +217,7 @@ def main() -> None:
         while True:
             try:
                 for event in dock.events(decode=True, filters=event_filters):
-                    logger.debug("received event: %s", json.dumps(event, indent=2))
+                    logger.debug(f"received event: {json.dumps(event, indent=2)}")
 
                     try:
                         action = event["status"]
@@ -233,17 +229,14 @@ def main() -> None:
                                 record_name, args.allowed_suffix
                             ):
                                 logger.warning(
-                                    "skipping container %s: record %s does not match allowed suffix",
-                                    labels["name"],
-                                    record_name,
+                                    f"skipping container {labels['name']}: record {record_name} does not match allowed suffix",
                                 )
                                 continue
 
                         if action == "start":
                             if "dnsauto.cf.record" not in labels:
                                 logger.info(
-                                    "container started: %s",
-                                    labels.get("name", "unknown"),
+                                    f"container started: {labels.get('name', 'unknown')}"
                                 )
                                 continue
                             record_name = labels["dnsauto.cf.record"]
@@ -255,10 +248,10 @@ def main() -> None:
                             )
 
                             if existing:
-                                logger.info("record: %s already exists", record_name)
+                                logger.info(f"record: {record_name} already exists")
                                 if existing.content != record_content:
                                     logger.info(
-                                        "updating existing record: %s", record_name
+                                        f"updating existing record: {record_name}"
                                     )
                                     update_record(
                                         client=cf,
@@ -271,7 +264,7 @@ def main() -> None:
                                     )
                                 continue
 
-                            logger.info("creating new record: %s", record_name)
+                            logger.info(f"creating new record: {record_name}")
                             create_record(
                                 client=cf,
                                 zone_id=zone.id,
@@ -285,14 +278,13 @@ def main() -> None:
                         if action == "stop":
                             if "dnsauto.cf.record" not in labels:
                                 logger.info(
-                                    "container stopped: %s",
-                                    labels.get("name", "unknown"),
+                                    f"container stopped: {labels.get('name', 'unknown')}"
                                 )
                                 continue
 
                             record_name = labels["dnsauto.cf.record"]
                             logger.info(
-                                "container stopped: %s", labels.get("name", "unknown")
+                                f"container stopped: {labels.get('name', 'unknown')}"
                             )
                             existing = get_record(
                                 client=cf,
@@ -301,16 +293,16 @@ def main() -> None:
                                 record_type=args.record_type,
                             )
                             if existing:
-                                logger.info("deleting record: %s", record_name)
+                                logger.info(f"deleting record: {record_name}")
                                 delete_record(
                                     client=cf,
                                     zone_id=zone.id,
                                     record_id=existing.id,
                                 )
                             else:
-                                logger.info("no record to delete for: %s", record_name)
+                                logger.info(f"no record to delete for: {record_name}")
                     except BadRequestError as e:
-                        logger.warning("cloudflare rejected operation: %s", e)
+                        logger.warning(f"cloudflare rejected operation: {e}")
                         continue
                     except Exception:
                         logger.exception("failed to process event")
